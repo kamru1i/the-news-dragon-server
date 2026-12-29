@@ -1,16 +1,63 @@
+<div align="center">
+
 # The News Dragon — Server (REST API)
 
-**The News Dragon — Server** is the companion Node.js and Express REST API backend for **The News Dragon**, a news portal test and practice project built to demonstrate full-stack React + Express architecture, queryable REST API design, client-server integration, and automated cloud deployment.
+**A lightweight, security-hardened Express 5 REST API powering The News Dragon news portal — featuring search, filtering, sorting, bounded pagination, deduplicated trending headlines, and automated Vercel deployments.**
 
-This service exposes read-only JSON endpoints for news categories, trending headlines, and curated sample news articles with search, filtering, sorting, and pagination consumed by [the-news-dragon-client](https://github.com/kamru1i/the-news-dragon-client).
+[![Node.js](https://img.shields.io/badge/Node.js-22%2B-339933?style=flat-square&logo=node.js&logoColor=fff)](https://nodejs.org/)
+[![Express 5](https://img.shields.io/badge/Express-5.3-000000?style=flat-square&logo=express&logoColor=fff)](https://expressjs.com/)
+[![CORS](https://img.shields.io/badge/CORS-enabled-0d6efd?style=flat-square)](https://github.com/expressjs/cors)
+[![Vercel](https://img.shields.io/badge/Deployed%20on-Vercel-000000?style=flat-square&logo=vercel&logoColor=fff)](https://the-news-dragon-server-kamru1i.vercel.app/)
+[![Security Audit](https://img.shields.io/badge/npm%20audit-0%20vulnerabilities-success?style=flat-square)](./package.json)
+
+**[Live API](https://the-news-dragon-server-kamru1i.vercel.app/)** · **[Live Frontend App](https://the-news-dragon-fad1b.web.app/)** · **[Client Repository](https://github.com/kamru1i/the-news-dragon-client)**
+
+</div>
 
 ---
 
-## Live Links & Repositories
+> **Quick Check for Clients & Hiring Teams (1-click browser JSON responses):**
+> - Health check: [`GET /`](https://the-news-dragon-server-kamru1i.vercel.app/)
+> - All 8 categories: [`GET /categories`](https://the-news-dragon-server-kamru1i.vercel.app/categories)
+> - Deduplicated trending ticker feed: [`GET /news/trending?limit=5`](https://the-news-dragon-server-kamru1i.vercel.app/news/trending?limit=5)
+> - Sorted & paginated news: [`GET /categories/0?sort=views&page=1&limit=6`](https://the-news-dragon-server-kamru1i.vercel.app/categories/0?sort=views&page=1&limit=6)
+> - Live keyword search: [`GET /news?q=biden`](https://the-news-dragon-server-kamru1i.vercel.app/news?q=biden)
 
-- **Live API Base URL (Vercel):** https://the-news-dragon-server-kamru1i.vercel.app/
-- **Live Client App (Firebase Hosting):** https://the-news-dragon-fad1b.web.app/
-- **Client Repository:** https://github.com/kamru1i/the-news-dragon-client
+---
+
+## Table of Contents
+
+- [Project Overview](#project-overview)
+- [System Architecture](#system-architecture)
+- [API Endpoints](#api-endpoints)
+- [Query Parameters](#query-parameters)
+- [Example Responses](#example-responses)
+- [Security & Engineering Highlights](#security--engineering-highlights)
+- [Project Structure](#project-structure)
+- [Local Development Setup](#local-development-setup)
+- [Deployment](#deployment)
+- [Author](#author)
+
+---
+
+## Project Overview
+
+**The News Dragon — Server** is the companion REST API backend for **[The News Dragon](https://github.com/kamru1i/the-news-dragon-client)**, a full-stack news portal test and portfolio project.
+
+Built with **Node.js** and **Express 5**, this service demonstrates clean API endpoint design, safe query-parameter handling (case-insensitive search, flag filtering, multi-mode sorting, bounded pagination), structured JSON error responses (`400` / `404`), standard HTTP security headers, and zero-config serverless deployment on **Vercel**.
+
+---
+
+## System Architecture
+
+```mermaid
+flowchart LR
+    U["Reader / Reviewer Browser"] --> FH["Firebase Hosting CDN\n(the-news-dragon-client)"]
+    FH -->|"REST JSON (CORS enabled)"| VA["Vercel Serverless API\n(Express 5 — the-news-dragon-server)"]
+    VA --> DS["Static JSON Dataset\n(8 categories · 26 articles)"]
+    GH1["GitHub: client (main)"] -->|"GitHub Actions CI/CD"| FH
+    GH2["GitHub: server (main)"] -->|"Vercel Git Integration"| VA
+```
 
 ---
 
@@ -18,38 +65,44 @@ This service exposes read-only JSON endpoints for news categories, trending head
 
 | Method | Endpoint | Description | Status Codes |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/` | Health check (`"Dragon is running"`) | `200` |
-| `GET` | `/categories` | Returns all 8 news categories | `200` |
-| `GET` | `/categories/:id` | Returns news articles in category `:id` (`0` returns all); supports query params below | `200`, `400` |
-| `GET` | `/news` | Returns all 26 news articles; supports optional `category` and query params below | `200`, `400` |
-| `GET` | `/news/trending` | Returns trending articles (`is_trending === true`); supports optional `?limit=` (1–50) | `200` |
+| `GET` | `/` | Health check returning `"Dragon is running"` | `200` |
+| `GET` | `/categories` | Returns all `8` news categories | `200` |
+| `GET` | `/categories/:id` | Returns articles in category `:id` (`0` = all); supports query params below | `200`, `400` |
+| `GET` | `/news` | Returns all `26` articles; supports optional `category` and query params below | `200`, `400` |
+| `GET` | `/news/trending` | Returns **title-deduplicated** trending articles (`is_trending === true`); optional `?limit=` (`1–50`) | `200` |
 | `GET` | `/news/:id` | Returns a single news article by `_id` | `200`, `404` |
 
-### Query Parameters (`GET /news` & `GET /categories/:id`)
+> **Backward Compatibility:** When `page` and `limit` are omitted on `/news` or `/categories/:id`, the API returns a plain JSON array so legacy consumers continue working unchanged. When either is supplied, it returns a paginated `{ data, pagination }` envelope.
 
-| Parameter | Type / Values | Description |
-| :--- | :--- | :--- |
-| `q` | `string` | Case-insensitive search across article `title`, `details`, and `author.name` |
-| `category` | `integer >= 0` | (`GET /news` only) Filter by category ID (`0` returns all categories) |
-| `trending` | `"true"` | Filter to articles where `others_info.is_trending` is `true` |
-| `pick` | `"true"` | Filter to articles where `others_info.is_todays_pick` is `true` |
-| `sort` | `views` \| `rating` \| `latest` | Sort descending by view count, rating score, or publication date |
-| `page` | `integer >= 1` | Enables paginated response envelope (`{ data, pagination }`) |
-| `limit` | `integer (1–50)` | Items per page (default `6` when `page` is supplied) |
+---
 
-> Without `page` or `limit`, endpoints return a plain JSON array for backward compatibility.
+## Query Parameters
 
-### Example Responses
+Supported on both `GET /news` and `GET /categories/:id`:
 
-#### `GET /categories/0?sort=views&page=1&limit=6`
+| Parameter | Type / Allowed Values | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `q` | `string` | `""` | Case-insensitive substring search across `title`, `details`, and `author.name` |
+| `category` | `integer >= 0` | — | *(`GET /news` only)* Filter by category ID (`0` returns all categories; invalid ID returns `400`) |
+| `trending` | `"true"` | — | Filter to articles where `others_info.is_trending` is `true` |
+| `pick` | `"true"` | — | Filter to articles where `others_info.is_todays_pick` is `true` |
+| `sort` | `views` \| `rating` \| `latest` | Default dataset order | Sort descending by `total_view`, `rating.number`, or `author.published_date` (null-safe) |
+| `page` | `integer >= 1` | `1` | Enables paginated response envelope and selects the target page (clamped to `totalPages`) |
+| `limit` | `integer (1–50)` | `6` *(when `page` is set)* | Items per page, hard-capped at `50` to prevent oversized payloads |
+
+---
+
+## Example Responses
+
+### `GET /categories/0?sort=views&page=1&limit=6` (`200 OK`)
 ```json
 {
   "data": [
     {
-      "_id": "0282e0e58a5c404fbd15261f11c2ab6a",
+      "_id": "f0e1d2c3b4a5...",
       "category_id": "1",
-      "title": "Biden Pledges Nearly $3 Billion To Ukraine In Largest U.S. Military Aid Package Yet",
-      "total_view": 488,
+      "title": "Sample High-Traffic Headline",
+      "total_view": 1870,
       "rating": { "number": 4.5, "badge": "Excellent" },
       "others_info": { "is_todays_pick": false, "is_trending": true }
     }
@@ -63,7 +116,7 @@ This service exposes read-only JSON endpoints for news categories, trending head
 }
 ```
 
-#### `GET /categories`
+### `GET /categories` (`200 OK`)
 ```json
 [
   { "id": "0", "name": "All News" },
@@ -77,31 +130,36 @@ This service exposes read-only JSON endpoints for news categories, trending head
 ]
 ```
 
-#### `GET /news/:id` (Not Found — `404`)
-```json
-{
-  "error": "News not found"
-}
-```
-
-#### `GET /categories/:id` (Invalid Category ID — `400`)
+### `GET /categories/invalid` (`400 Bad Request`)
 ```json
 {
   "error": "Invalid category id"
 }
 ```
 
+### `GET /news/nonexistent` (`404 Not Found`)
+```json
+{
+  "error": "News not found"
+}
+```
+
 ---
 
-## Tech Stack & Security
+## Security & Engineering Highlights
 
-- **Runtime & Framework:** Node.js, Express 5 (`express`), CORS (`cors`)
-- **Data Store:** Structured static JSON datasets (`Data/categories.json`, `Data/news.json`)
-- **Security Hardening:**
-  - `x-powered-by` header disabled
-  - Standard HTTP security headers (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`)
-  - Strict integer validation on category IDs, bounded pagination limits (`1–50`), and structured `400`/`404` JSON responses
-- **Hosting & CI/CD:** Deployed on **Vercel** (`vercel.json` with `@vercel/node`) with automatic Git deployments on every push to `main`.
+- **HTTP Hardening:**
+  - `x-powered-by` header disabled to avoid framework fingerprinting
+  - `X-Content-Type-Options: nosniff`
+  - `X-Frame-Options: DENY`
+  - `Referrer-Policy: strict-origin-when-cross-origin`
+- **Input Validation & Resilience:**
+  - Strict integer checks on category route & query parameters (`Number.isInteger(id) && id >= 0`)
+  - Bounded pagination limits (`1–50`) and safe page clamping
+  - Null-safe sorting and filtering across incomplete dataset records (`total_view: null`, `author.name: null`, `published_date: null`)
+  - Title-level deduplication in `GET /news/trending` so cross-posted articles never repeat in the client ticker
+  - Clean `module.exports = app` with `require.main === module` listen guard for seamless local runs, automated smoke tests, and Vercel serverless execution
+- **Dependency Health:** **`0 vulnerabilities`** (`npm audit` clean on `express@^5.3.0` and `cors@^2.8.6`)
 
 ---
 
@@ -110,11 +168,11 @@ This service exposes read-only JSON endpoints for news categories, trending head
 ```text
 the-news-dragon-server/
 ├── Data/
-│   ├── categories.json   # News category list (8 categories)
-│   └── news.json         # Sample news articles dataset (26 articles)
-├── index.js              # Express 5 application, filters & route handlers
+│   ├── categories.json   # News category definitions (8 categories)
+│   └── news.json         # Curated sample news articles dataset (26 articles)
+├── index.js              # Express 5 app, security headers, query engine & routes
 ├── package.json          # Dependencies and start script
-└── vercel.json           # Vercel serverless routing configuration
+└── vercel.json           # Vercel serverless routing config (@vercel/node)
 ```
 
 ---
@@ -122,10 +180,10 @@ the-news-dragon-server/
 ## Local Development Setup
 
 ### Prerequisites
-- [Node.js](https://nodejs.org/) v18 or higher (recommended: Node.js 22+)
+- [Node.js](https://nodejs.org/) v18+ (recommended: Node.js 22+)
 - npm
 
-### Installation & Running Locally
+### Steps
 
 1. **Clone the repository:**
    ```bash
@@ -142,9 +200,9 @@ the-news-dragon-server/
    ```bash
    npm start
    ```
-   By default, the API runs on `http://localhost:5000` (override with the `PORT` environment variable).
+   Runs on `http://localhost:5000` by default (override via the `PORT` environment variable).
 
-4. **Test endpoints:**
+4. **Smoke-test the endpoints:**
    ```bash
    curl http://localhost:5000/categories
    curl "http://localhost:5000/news/trending?limit=5"
@@ -155,6 +213,16 @@ the-news-dragon-server/
 
 ## Deployment
 
-This repository is linked directly to **Vercel** via GitHub integration. Pushing changes to the `main` branch automatically builds and deploys the updated Express serverless function to production:
+This repository is linked directly to **Vercel** via GitHub integration (`Node.js 22.x`, Fluid Compute). Every push to `main` automatically builds and deploys the updated Express 5 serverless function to production:
 
-- **Production API:** https://the-news-dragon-server-kamru1i.vercel.app/
+- **Primary Production URL:** https://the-news-dragon-server-kamru1i.vercel.app/
+- **Legacy Alias (redirected to same deployment):** https://the-news-dragon-server-kamrulislam2.vercel.app/
+
+---
+
+## Author
+
+**Kamrul Islam** — Full-Stack Web Developer
+- GitHub: [@kamru1i](https://github.com/kamru1i)
+- Live API: [the-news-dragon-server-kamru1i.vercel.app](https://the-news-dragon-server-kamru1i.vercel.app/)
+- Companion Frontend Repo: [the-news-dragon-client](https://github.com/kamru1i/the-news-dragon-client)
