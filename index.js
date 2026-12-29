@@ -99,9 +99,14 @@ app.get("/categories", (req, res) => {
 });
 
 app.get("/news/trending", (req, res) => {
-  let trendingNews = news.filter((item) =>
-    Boolean(item.others_info?.is_trending)
-  );
+  const seenTitles = new Set();
+  let trendingNews = news.filter((item) => {
+    if (!item.others_info?.is_trending) return false;
+    const key = (item.title || "").trim().toLowerCase();
+    if (key && seenTitles.has(key)) return false;
+    if (key) seenTitles.add(key);
+    return true;
+  });
 
   if (req.query.limit !== undefined) {
     const rawLimit = Number.parseInt(req.query.limit, 10);
